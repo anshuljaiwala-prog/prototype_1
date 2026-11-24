@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CYBERPUNK TERMINAL // BOT ENVIRONMENT</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --term-bg: #050505;
+            --neon-green: #00ff66;
+            --neon-amber: #ffb000;
+            --neon-pink: #ff0055;
+            --neon-blue: #00f0ff;
+            --term-border: #00ff6644;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Share Tech Mono', monospace; }
+        body {
+            background-color: var(--term-bg);
+            color: var(--neon-green);
+            padding: 16px;
+            text-shadow: 0 0 5px rgba(0, 255, 102, 0.4);
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid var(--neon-green);
+            padding-bottom: 12px;
+            margin-bottom: 16px;
+        }
+        .title { font-size: 20px; font-weight: bold; letter-spacing: 2px; }
+        select, button {
+            background: #111;
+            border: 1px solid var(--neon-green);
+            color: var(--neon-green);
+            padding: 6px 12px;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+        button:hover { background: var(--neon-green); color: #000; }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1.4fr 1fr;
+            gap: 16px;
+        }
+        .panel {
+            border: 1px solid var(--term-border);
+            padding: 12px;
+            background: rgba(0, 255, 102, 0.02);
+            box-shadow: inset 0 0 10px rgba(0, 255, 102, 0.05);
+            margin-bottom: 16px;
+        }
+        .panel-title {
+            color: var(--neon-amber);
+            border-bottom: 1px dashed var(--neon-amber);
+            padding-bottom: 4px;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+        .row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; }
+        .pink { color: var(--neon-pink); }
+        .blue { color: var(--neon-blue); }
+        .amber { color: var(--neon-amber); }
+        .terminal-feed {
+            max-height: 250px;
+            overflow-y: auto;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="title">>>> CYBERPUNK_SHELL // SYS_READY</div>
+        <div>
+            <span>[SHELL_MODULE]: </span>
+            <select onchange="switchShell(this.value)">
+                <option value="cyberpunk" selected>Terminal Cyberpunk</option>
+                <option value="default">Neural Glass (Default)</option>
+            </select>
+            <button onclick="triggerTick()">EXECUTE_TICK</button>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div>
+            <div class="panel">
+                <div class="panel-title">[KNOWLEDGEBASE // SECTOR_INDEX]</div>
+                <div id="compList">PULLING TELEMETRY...</div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">[LIBRARIAN // TOAST_PINS]</div>
+                <div id="pinsList" class="terminal-feed"></div>
+            </div>
+        </div>
+
+        <div>
+            <div class="panel">
+                <div class="panel-title">[BOT_HANGAR // EXECUTIVE_CORE]</div>
+                <div class="row"><span>BANKER_LIQUIDITY:</span><span class="blue" id="bCap">$0.00</span></div>
+                <div class="row"><span>OPEN_POSITIONS:</span><span class="amber" id="bOpen">0</span></div>
+                <div class="row"><span>RISK_FACTOR:</span><span id="bRisk">0%</span></div>
+                <div id="agentsGrid" style="margin-top: 10px;"></div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">[FORWARD_CHAINING // HYPOTHESES]</div>
+                <div id="hypFeed" class="terminal-feed"></div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">[EXECUTION_LEDGER // BANKER_TRADES]</div>
+                <div id="tradeFeed" class="terminal-feed"></div>
+            </div>
+        </div>
+
+        <div>
+            <div class="panel">
+                <div class="panel-title">[TOOLBOX & LOADED_STRATEGIES]</div>
+                <div id="toolList"></div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">[EVENT_BUS_RAW_STREAM]</div>
+                <div id="eventStream" class="terminal-feed"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function fetchState() {
+            try {
+                const res = await fetch('/api/dashboard');
+                const data = await res.json();
+                
+                // Companies
+                document.getElementById('compList').innerHTML = data.companies.map(c => `
+                    <div class="row"><span>${c.ticker}</span><span class="blue">AUTH: ${c.authenticity_score.toFixed(2)}</span></div>
+                `).join('') || 'NO_RECORDS';
+
+                // Pins
+                document.getElementById('pinsList').innerHTML = data.recent_pins.map(p => `
+                    <div style="margin-bottom: 8px; border-bottom: 1px solid #111;">
+                        <span class="amber">[${p.ticker}]</span> ${p.title}<br>
+                        <span style="font-size: 10px; color: #888;">SENT: ${p.sentiment_score.toFixed(2)} | SRC: ${p.source}</span>
+                    </div>
+                `).join('') || 'EMPTY_LOG';
+
+                // Banker
+                const b = data.hangar.agents.BANKER;
+                document.getElementById('bCap').innerText = `$${b.capital.toLocaleString()}`;
+                document.getElementById('bOpen').innerText = b.open_positions;
+                document.getElementById('bRisk').innerText = `${(b.risk_tolerance * 100).toFixed(1)}%`;
+
+                // Agents
+                const ags = data.hangar.agents;
+                document.getElementById('agentsGrid').innerHTML = `
+                    <div class="row"><span>QUANT_BOT:</span><span class="blue">WT: ${ags.QUANT.weight.toFixed(2)}</span></div>
+                    <div class="row"><span>TRACKER_BOT:</span><span class="blue">WT: ${ags.TRACKER.weight.toFixed(2)}</span></div>
+                    <div class="row"><span>HYPOTHESIST_BOT:</span><span class="blue">WT: ${ags.HYPOTHESIST.weight.toFixed(2)}</span></div>
+                    <div class="row"><span>CRITIC_BOT:</span><span class="pink">CRITIQUES: ${ags.CRITIC.critiques_count}</span></div>
+                `;
+
+                // Hypotheses
+                document.getElementById('hypFeed').innerHTML = (data.hypotheses || []).reverse().map(h => `
+                    <div style="margin-bottom: 8px;">
+                        <span class="amber">>>> [${h.ticker}] ${h.direction}</span> (${h.expected_move_pct}%)<br>
+                        <span style="font-size: 11px;">${h.reasoning}</span>
+                    </div>
+                `).join('') || 'AWAITING_INPUTS';
+
+                // Trades
+                document.getElementById('tradeFeed').innerHTML = (data.trade_history || []).reverse().map(t => `
+                    <div class="row">
+                        <span>${t.action} ${t.ticker}</span>
+                        <span class="${t.pnl >= 0 ? 'neon-green' : 'pink'}">${t.pnl !== undefined ? '$' + t.pnl.toFixed(2) : '@ $' + t.entry_price}</span>
+                    </div>
+                `).join('') || 'NO_TRADES';
+
+                // Tools
+                document.getElementById('toolList').innerHTML = data.hangar.toolbox.tools.map(t => `
+                    <div class="row"><span>${t.name}</span><span class="blue">[OK]</span></div>
+                `).join('');
+
+                // Events
+                document.getElementById('eventStream').innerHTML = (data.recent_events || []).reverse().map(e => `
+                    <div style="font-size: 11px; margin-bottom: 3px;">${e.type} @ ${e.timestamp.split('T')[1].split('.')[0]}</div>
+                `).join('');
+
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function switchShell(name) {
+            await fetch(`/api/shell/switch?name=${name}`, { method: 'POST' });
+            window.location.reload();
+        }
+
+        async function triggerTick() {
+            await fetch('/api/harvester/tick', { method: 'POST' });
+            setTimeout(fetchState, 700);
+        }
+
+        setInterval(fetchState, 3000);
+        fetchState();
+    </script>
+</body>
+</html>

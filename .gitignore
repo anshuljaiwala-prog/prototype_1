@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Environment & Secrets (Never commit credentials)
+.env
+.env.*
+*.env
+*.key
+*.pem
+backend/config/connections.json
+
+# Build outputs
+dist/
+build/
+*.egg-info/
+.coverage
+.pytest_cache/
+
+# Editor & OS artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Scratch and logs
+*.log
+.scratch/

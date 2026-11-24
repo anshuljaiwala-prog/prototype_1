@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Bot Environment - Neural Glass Shell</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #090d16;
+            --surface: rgba(18, 24, 38, 0.75);
+            --border: rgba(255, 255, 255, 0.08);
+            --primary: #38bdf8;
+            --accent: #818cf8;
+            --bull: #34d399;
+            --bear: #f87171;
+            --text-main: #f1f5f9;
+            --text-dim: #94a3b8;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at 10% 20%, #0d1527 0%, #060911 90%);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 20px;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 24px;
+        }
+        .logo-group h1 {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            background: linear-gradient(90deg, var(--primary), var(--accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .shell-switcher {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--surface);
+            padding: 6px 14px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+        select, input, button {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-family: inherit;
+            outline: none;
+        }
+        button {
+            cursor: pointer;
+            background: linear-gradient(135deg, #0284c7, #4f46e5);
+            font-weight: 500;
+            transition: all 0.2s ease;
+        }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+        .grid {
+            display: grid;
+            grid-template-columns: 320px 1fr 340px;
+            gap: 20px;
+        }
+        .card {
+            background: var(--surface);
+            backdrop-filter: blur(14px);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 18px;
+            margin-bottom: 20px;
+        }
+        .card h2 {
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--primary);
+            margin-bottom: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .badge {
+            background: rgba(56, 189, 248, 0.15);
+            color: var(--primary);
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+        }
+        .agent-pill {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 10px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 6px;
+            margin-bottom: 6px;
+            font-size: 13px;
+        }
+        .toast-item {
+            background: rgba(255, 255, 255, 0.02);
+            border-left: 3px solid var(--primary);
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            font-size: 12px;
+        }
+        .toast-item.bull { border-left-color: var(--bull); }
+        .toast-item.bear { border-left-color: var(--bear); }
+        .toast-title { font-weight: 600; color: #fff; margin-bottom: 4px; }
+        .toast-meta { color: var(--text-dim); display: flex; justify-content: space-between; }
+        .trade-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            font-size: 13px;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .bull { color: var(--bull); }
+        .bear { color: var(--bear); }
+        .metric-box {
+            display: flex;
+            justify-content: space-around;
+            text-align: center;
+            padding: 12px 0;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 8px;
+            margin-bottom: 14px;
+        }
+        .metric-val { font-size: 20px; font-weight: 700; color: #fff; }
+        .metric-lbl { font-size: 11px; color: var(--text-dim); }
+        .log-stream {
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #cbd5e1;
+        }
+        .log-entry { margin-bottom: 4px; opacity: 0.9; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo-group">
+            <h1>BOT ENVIRONMENT // OPERATING SYSTEM</h1>
+            <p style="font-size: 12px; color: var(--text-dim);">Multi-Agent Knowledgebase, Harvester, and Bot Hangar Engine</p>
+        </div>
+        <div class="shell-switcher">
+            <span style="font-size: 12px; color: var(--text-dim);">UI/UX Shell:</span>
+            <select id="shellSelect" onchange="switchShell(this.value)">
+                <option value="default" selected>Neural Glass (Default)</option>
+                <option value="cyberpunk">Terminal Cyberpunk</option>
+            </select>
+            <button onclick="triggerTick()">Harvest & Step Cycle</button>
+        </div>
+    </header>
+
+    <div class="grid">
+        <!-- LEFT: KNOWLEDGEBASE & TOAST PINS -->
+        <div class="col">
+            <div class="card">
+                <h2>Knowledgebase <span class="badge" id="compCount">0 Companies</span></h2>
+                <div id="companyList">Loading companies...</div>
+            </div>
+
+            <div class="card">
+                <h2>Librarian News Pins <span class="badge" id="pinCount">0 Pinned</span></h2>
+                <div id="toastPins" style="max-height: 480px; overflow-y: auto;">
+                    <em>No pinned news toasts yet.</em>
+                </div>
+            </div>
+        </div>
+
+        <!-- CENTER: BOT HANGAR & REASONING PIPELINE -->
+        <div class="col">
+            <div class="card">
+                <h2>Bot Hangar & Reasoning State</h2>
+                <div class="metric-box">
+                    <div>
+                        <div class="metric-val" id="bankerCapital">$100,000</div>
+                        <div class="metric-lbl">Banker Capital</div>
+                    </div>
+                    <div>
+                        <div class="metric-val" id="openPositions">0</div>
+                        <div class="metric-lbl">Open Positions</div>
+                    </div>
+                    <div>
+                        <div class="metric-val" id="riskTolerance">5.0%</div>
+                        <div class="metric-lbl">Risk Factor</div>
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 14px;">
+                    <label style="font-size: 12px; color: var(--text-dim);">Adjust Banker Risk Tolerance:</label>
+                    <div style="display: flex; gap: 8px; margin-top: 4px;">
+                        <input type="number" id="riskInput" min="1" max="25" step="0.5" value="5.0" style="width: 90px;">
+                        <button onclick="setRisk()">Apply Risk</button>
+                    </div>
+                </div>
+
+                <div style="margin-top: 10px;">
+                    <h3 style="font-size: 12px; color: var(--text-dim); margin-bottom: 8px; text-transform: uppercase;">Active Agents Status</h3>
+                    <div id="agentsList"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Latest Hypothesist Chains & Decisions</h2>
+                <div id="hypothesesStream" style="max-height: 300px; overflow-y: auto;"></div>
+            </div>
+
+            <div class="card">
+                <h2>Banker Trade History & Critic Post-Mortems</h2>
+                <div id="tradeList" style="max-height: 250px; overflow-y: auto;"></div>
+            </div>
+        </div>
+
+        <!-- RIGHT: TOOLBOX, PLUGINS & EVENT BUS -->
+        <div class="col">
+            <div class="card">
+                <h2>Toolbox & Strategies</h2>
+                <div style="font-size: 12px; margin-bottom: 6px; font-weight: 600;">Math & Anomaly Tools:</div>
+                <div id="toolsList" style="margin-bottom: 12px;"></div>
+                <div style="font-size: 12px; margin-bottom: 6px; font-weight: 600;">Trading Strategies:</div>
+                <div id="strategiesList"></div>
+            </div>
+
+            <div class="card">
+                <h2>Environment Plugins</h2>
+                <div id="pluginList"></div>
+            </div>
+
+            <div class="card">
+                <h2>Event Bus Stream</h2>
+                <div class="log-stream" id="eventLogs"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function fetchDashboard() {
+            try {
+                const res = await fetch('/api/dashboard');
+                const data = await res.json();
+                renderUI(data);
+            } catch (err) {
+                console.error("Dashboard fetch error:", err);
+            }
+        }
+
+        function renderUI(data) {
+            // Companies
+            const compList = document.getElementById('companyList');
+            document.getElementById('compCount').innerText = `${data.companies.length} Tracked`;
+            compList.innerHTML = data.companies.map(c => `
+                <div class="agent-pill">
+                    <span><strong>${c.ticker}</strong> - ${c.name}</span>
+                    <span class="badge">Auth: ${c.authenticity_score.toFixed(2)}</span>
+                </div>
+            `).join('') || '<em>No companies loaded</em>';
+
+            // Pins
+            const toastPins = document.getElementById('toastPins');
+            document.getElementById('pinCount').innerText = `${data.recent_pins.length} Pinned`;
+            toastPins.innerHTML = data.recent_pins.map(p => `
+                <div class="toast-item ${p.sentiment_score >= 0 ? 'bull' : 'bear'}">
+                    <div class="toast-title">${p.title}</div>
+                    <div class="toast-meta">
+                        <span>[${p.ticker}] ${p.source}</span>
+                        <span>Sent: ${p.sentiment_score.toFixed(2)} | Auth: ${p.authenticity_score.toFixed(2)}</span>
+                    </div>
+                </div>
+            `).join('') || '<em>No toast pins</em>';
+
+            // Banker metrics
+            const banker = data.hangar.agents.BANKER;
+            document.getElementById('bankerCapital').innerText = `$${banker.capital.toLocaleString()}`;
+            document.getElementById('openPositions').innerText = banker.open_positions;
+            document.getElementById('riskTolerance').innerText = `${(banker.risk_tolerance * 100).toFixed(1)}%`;
+
+            // Agents
+            const agentsList = document.getElementById('agentsList');
+            const ags = data.hangar.agents;
+            agentsList.innerHTML = `
+                <div class="agent-pill"><span>QUANT (Math Engine)</span><span class="badge">Weight: ${ags.QUANT.weight.toFixed(2)}</span></div>
+                <div class="agent-pill"><span>TRACKER (Pins & Affiliations)</span><span class="badge">Weight: ${ags.TRACKER.weight.toFixed(2)}</span></div>
+                <div class="agent-pill"><span>HYPOTHESIST (Forward Chainer)</span><span class="badge">Weight: ${ags.HYPOTHESIST.weight.toFixed(2)}</span></div>
+                <div class="agent-pill"><span>BANKER (Portfolio & Risk)</span><span class="badge">Weight: ${ags.BANKER.weight.toFixed(2)}</span></div>
+                <div class="agent-pill"><span>CRITIC (Backward Chaining)</span><span class="badge">${ags.CRITIC.critiques_count} Critiques</span></div>
+            `;
+
+            // Hypotheses
+            const hypDiv = document.getElementById('hypothesesStream');
+            hypDiv.innerHTML = (data.hypotheses || []).reverse().map(h => `
+                <div class="toast-item ${h.direction === 'BULLISH' ? 'bull' : (h.direction === 'BEARISH' ? 'bear' : '')}">
+                    <div class="toast-title"><strong>${h.ticker}</strong> -> ${h.direction} (Expected Move: ${h.expected_move_pct}%)</div>
+                    <div style="font-size: 11px; margin-top: 4px; color: #cbd5e1;">${h.reasoning}</div>
+                </div>
+            `).join('') || '<em>No active hypotheses</em>';
+
+            // Trades
+            const trdDiv = document.getElementById('tradeList');
+            trdDiv.innerHTML = (data.trade_history || []).reverse().map(t => `
+                <div class="trade-row">
+                    <span>${t.status} ${t.action} ${t.ticker} (${t.shares} sh)</span>
+                    <span class="${t.pnl >= 0 ? 'bull' : 'bear'}">${t.pnl !== undefined ? (t.pnl >= 0 ? '+' : '') + '$' + t.pnl.toFixed(2) : '@ $' + t.entry_price}</span>
+                </div>
+            `).join('') || '<em>No executed trades</em>';
+
+            // Toolbox
+            document.getElementById('toolsList').innerHTML = data.hangar.toolbox.tools.map(t => `
+                <div class="agent-pill" style="font-size: 11px;"><span>${t.name}</span></div>
+            `).join('');
+
+            document.getElementById('strategiesList').innerHTML = data.hangar.toolbox.strategies.map(s => `
+                <div class="agent-pill" style="font-size: 11px;"><span>${s.name}</span></div>
+            `).join('');
+
+            // Plugins
+            document.getElementById('pluginList').innerHTML = data.plugins.map(p => `
+                <div class="agent-pill"><span>${p.name}</span><span class="badge">v${p.version}</span></div>
+            `).join('') || '<em>No plugins</em>';
+
+            // Events
+            const evDiv = document.getElementById('eventLogs');
+            evDiv.innerHTML = (data.recent_events || []).reverse().map(e => `
+                <div class="log-entry">[${e.timestamp.split('T')[1].split('.')[0]}] <strong>${e.type}</strong></div>
+            `).join('');
+        }
+
+        async function switchShell(shellName) {
+            await fetch(`/api/shell/switch?name=${shellName}`, { method: 'POST' });
+            window.location.reload();
+        }
+
+        async function triggerTick() {
+            await fetch('/api/harvester/tick', { method: 'POST' });
+            setTimeout(fetchDashboard, 800);
+        }
+
+        async function setRisk() {
+            const val = parseFloat(document.getElementById('riskInput').value) / 100.0;
+            await fetch(`/api/banker/risk?factor=${val}`, { method: 'POST' });
+            fetchDashboard();
+        }
+
+        setInterval(fetchDashboard, 3000);
+        fetchDashboard();
+    </script>
+</body>
+</html>
