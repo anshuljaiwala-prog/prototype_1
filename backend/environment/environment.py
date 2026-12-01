@@ -5,7 +5,8 @@ from datetime import datetime
 from environment.event_bus import EventBus
 from environment.plugin_manager import PluginManager
 from knowledgebase.librarian import KnowledgeBase, Librarian
-from harvester.harvester import Harvester
+from gatekeeper.harvester import Harvester
+from gatekeeper import Gatekeeper, Trader
 from hangar.hangar import BotHangar
 
 class Environment:
@@ -15,17 +16,25 @@ class Environment:
     Connects BOT HANGAR, HARVESTER, and KNOWLEDGEBASE via an async event bus and dynamic plugins.
     Executes continuous market ingestion and automatic reinforcement learning.
     """
-    def __init__(self, db_path: str = "data/knowledgebase.db", plugins_dir: str = "environment/plugins"):
+    def __init__(self, db_path: str = "knowledgebase/storage/companies.db", plugins_dir: str = "environment/plugins",
+                 bot_db_path: str = "knowledgebase/storage/bots.db", connection_db_path: str = "knowledgebase/storage/connections.db"):
         print("[Environment] Initializing Stock Market Bot Operating Environment...")
         self.event_bus = EventBus()
         self.plugin_manager = PluginManager(plugins_dir, self)
 
         # 1. Initialize KnowledgeBase and Librarian
-        self.knowledgebase = KnowledgeBase(db_path)
+        self.knowledgebase = KnowledgeBase(db_path, bot_db_path=bot_db_path, connection_db_path=connection_db_path)
         self.knowledgebase_librarian = Librarian(self.knowledgebase, self.event_bus)
 
-        # 2. Initialize Harvester
+        # 2. Initialize Harvester, Trader, and Gatekeeper
         self.harvester = Harvester(self.knowledgebase_librarian, self.event_bus)
+        self.trader = Trader(event_bus=self.event_bus, connectors=self.harvester.connectors)
+        self.gatekeeper = Gatekeeper(
+            harvester=self.harvester,
+            screener=getattr(self.harvester, "screener", None),
+            trader=self.trader,
+            event_bus=self.event_bus,
+        )
 
         # 3. Initialize Bot Hangar (Quant, Tracker, Hypothesist, Critic, Banker, Toolbox)
         self.bot_hangar = BotHangar(self)
@@ -69,6 +78,10 @@ class Environment:
         await self.harvester.stop()
         if self._learning_task:
             self._learning_task.cancel()
+            try:
+                await self._learning_task
+            except asyncio.CancelledError:
+                pass
             self._learning_task = None
         print("[Environment] Environment stopped.")
 
@@ -122,7 +135,7 @@ class Environment:
             "recent_pins": pins,
             "hangar": hangar_status,
             "plugins": plugins,
-            "banker_positions": list(self.bot_hangar.banker.open_positions.values()),
+            "banker_positions": list(self.bot_hangar.banker.open_positions.values())[-20:],
             "trade_history": self.bot_hangar.banker.trade_history[-20:],
             "critiques": self.bot_hangar.critic.critiques[-10:],
             "hypotheses": self.bot_hangar.hypothesist.history[-10:],

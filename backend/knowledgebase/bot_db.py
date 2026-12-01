@@ -10,7 +10,7 @@ import time
 from typing import Dict, Any, List, Optional
 
 class BotDatabase:
-    def __init__(self, db_path: str = "data/bots.db"):
+    def __init__(self, db_path: str = "knowledgebase/storage/bots.db"):
         self.db_path = db_path
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self._init_db()

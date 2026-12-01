@@ -96,9 +96,12 @@ export function ConnectionForm({ open, onClose, connection = null }: { open: boo
             {(catalog?.exchanges ?? [
               'Alpaca Markets (Equities + WS)',
               'Polygon.io (Stocks, Options, FX + WS)',
-              'Finnhub (News, Fundamentals + WS)',
               'Coinbase (Public Crypto WS)',
               'Twelve Data (Global FX + WS)',
+              'Fyers (NSE/BSE Data v3)',
+              'AngelOne (SmartAPI Market Feed)',
+              'Dhan (DhanHQ Real-Time Market Feed)',
+              'Finnhub (News, Fundamentals + WS)',
               'OpenCorporates (Global Registry + Officers)',
               'REST API',
               'WebSocket Feed'

@@ -13,6 +13,11 @@ __pycache__/
 *.pem
 backend/config/connections.json
 
+# Runtime databases (hold credentials and telemetry — never commit)
+*.db
+*.db-wal
+*.db-shm
+
 # Build outputs
 dist/
 build/

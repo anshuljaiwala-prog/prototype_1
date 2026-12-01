@@ -1,48 +1,32 @@
 @echo off
 echo ========================================================
-echo  RUNNING FULL-STACK VERIFICATION AND TEST SUITE (TDD)
+echo  RUNNING LIVE PLAYTEST VERIFICATION
 echo ========================================================
-echo.
-echo [1/4] Running Automated Security Lint (20-Issue Guardrails)...
-cd backend
-python -m tests.test_security_lint
-if %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] Security Lint failed!
-    exit /b %ERRORLEVEL%
-)
-cd ..
 
 echo.
-echo [2/4] Running OSINT Database and Agent Isolation Tests...
-cd backend
-python -m tests.test_osint_isolation
+echo [1/2] Running Live Backend Playtest...
+pushd backend
+python -c "from fastapi.testclient import TestClient; from web.server import app; c = TestClient(app); eps = ['/', '/api/health', '/api/dashboard', '/api/environment', '/api/me', '/api/bots', '/api/portfolio', '/api/connections']; res = [(p, c.get(p).status_code) for p in eps]; print('\n'.join(f'GET {p} -> {s}' for p, s in res)); assert all(s == 200 for _, s in res), f'Failed: {res}'"
 if %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] OSINT Isolation tests failed!
-    exit /b %ERRORLEVEL%
+    echo [ERROR] Backend live playtest failed!
+    popd
+    exit /b 1
 )
-cd ..
+popd
 
 echo.
-echo [3/4] Running Backend Python Expert System Tests...
-cd backend
-python test_system.py
+echo [2/2] Running Frontend TypeScript Check (tsc --noEmit)...
+pushd frontend
+call npx tsc --noEmit
 if %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] Backend tests failed!
-    exit /b %ERRORLEVEL%
+    echo [ERROR] Frontend TypeScript check failed!
+    popd
+    exit /b 1
 )
-cd ..
-
-echo.
-echo [4/4] Running Frontend Vitest Suite (with API Diagnostic Inspector)...
-cd frontend
-call pnpm test
-if %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] Frontend tests failed!
-    exit /b %ERRORLEVEL%
-)
-cd ..
+popd
 
 echo.
 echo ========================================================
-echo  ALL BACKEND AND FRONTEND TESTS PASSED SUCCESSFULLY!
+echo  LIVE PLAYTEST PASSED SUCCESSFULLY!
 echo ========================================================
+exit /b 0

@@ -3,7 +3,7 @@ import { FlaskConical, Info, KeyRound, Pencil, Plug, Plus, RefreshCw, Save, Serv
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
-import { BulkConnectionsDialog, ConnectionForm } from '../components/forms'
+import { BulkConnectionsDialog, ConnectionForm, CredentialModal } from '../components/forms'
 import { Badge, Button, Card, ConfirmDialog, DataTable, type DataColumn, EmptyState, Field, Input, PageHeader, Skeleton, useToast } from '../components/ui'
 import {
   addDemoConnections,
@@ -43,7 +43,9 @@ export function Connections() {
   const [activeTab, setActiveTab] = useState<'stock_data' | 'news' | 'execution'>('stock_data')
   const [composing, setComposing] = useState(false)
   const [editing, setEditing] = useState<Connection | null>(null)
+  const [inspecting, setInspecting] = useState<Connection | null>(null)
   const [bulkOpen, setBulkOpen] = useState(false)
+  const [proxyOpen, setProxyOpen] = useState(false)
   const [removing, setRemoving] = useState<Connection | null>(null)
   const cfgQ = useHarvesterConfig()
   const [cfg, setCfg] = useState<any>(null)
@@ -105,6 +107,7 @@ export function Connections() {
     }},
     { key: 'actions', header: '', width: 'w-[16%]', align: 'right', cell: (connection) => (
       <span className="flex items-center justify-end gap-1">
+        <Button variant="ghost" size="icon-sm" aria-label={`Inspect ${connection.name}`} title="Inspect credentials & venue parameters" onClick={() => setInspecting(connection)}><KeyRound className="size-3.5 text-accent" /></Button>
         <Button variant="ghost" size="icon-sm" aria-label={`Test ${connection.name}`} title="Test the saved credentials against the venue/proxy" loading={test.isPending && test.variables === connection.id} onClick={() => test.mutate(connection.id)}><FlaskConical className="size-3.5" /></Button>
         <Button variant="ghost" size="icon-sm" aria-label={`Edit ${connection.name}`} title="Edit" onClick={() => setEditing(connection)}><Pencil className="size-3.5" /></Button>
         <Button variant="ghost" size="icon-sm" aria-label={`Delete ${connection.name}`} title="Delete connection" onClick={() => setRemoving(connection)}><Trash2 className="size-3.5" /></Button>
@@ -135,46 +138,26 @@ export function Connections() {
         ))}
       </div>
 
-      <Card className="mt-4 p-4">
-        <div className="mb-3 flex items-center gap-2 font-medium"><Server className="size-4" />Harvester proxy configuration (real data, no mocks)</div>
-        <p className="mb-4 text-[13px] text-muted">Browser talks only to your local/dev proxy. Set endpoints and upload/set provider keys here; the app pushes them to <code className="rounded bg-bg px-1">POST /proxy/config</code> so keys stay in the proxy. Configure Alpaca (US equities IEX WS + history), Finnhub (news REST polling), and SEC EDGAR/company info. See <code className="rounded bg-bg px-1">docs/LOCAL_PROXY.md</code> for the contract.</p>
+      <Card className="mt-4 flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="flex items-center gap-2 text-[13.5px] font-medium">
+          <Server className="size-4 text-muted" />
+          <span>Harvester proxy &amp; Screener</span>
+          <span className="text-[12px] font-normal text-muted">({cfg?.proxyBaseUrl || 'http://localhost:8787'} · {(cfg?.symbols || []).join(', ') || 'AAPL, MSFT, NVDA'})</span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setProxyOpen(true)}><Server className="mr-1.5 size-3.5" />Configure proxy</Button>
+          <Button size="sm" loading={start.isPending} onClick={() => start.mutate(undefined)}><Plug className="mr-1.5 size-3.5" />Start</Button>
+          <Button size="sm" onClick={() => stop.mutate(undefined)}>Stop</Button>
+        </div>
+      </Card>
+
+      <Dialog open={proxyOpen} onClose={() => setProxyOpen(false)} title="Harvester proxy & Screener configuration">
         {!cfg ? <Skeleton className="h-32" /> : (
           <div className="grid gap-4">
             <div className="grid gap-3 md:grid-cols-3">
               <TextField label="Proxy base URL" value={cfg.proxyBaseUrl} onChange={(v: string) => setCfg({ ...cfg, proxyBaseUrl: v })} placeholder="http://localhost:8787" hint="Local/dev proxy origin" />
               <TextField label="Watchlist symbols (comma-separated)" value={(cfg.symbols || []).join(', ')} onChange={(v: string) => setCfg({ ...cfg, symbols: v.split(',').map(s=>s.trim().toUpperCase()).filter(Boolean) })} placeholder="AAPL, MSFT, NVDA" />
               <TextField label="Timeframe" value={cfg.timeframe} onChange={(v: string) => setCfg({ ...cfg, timeframe: v })} placeholder="1m" />
-            </div>
-
-            <div className="rounded-card border border-line p-3">
-              <div className="mb-2 flex items-center gap-2 font-medium"><KeyRound className="size-4" />Alpaca (US equities, IEX) — WS + history</div>
-              <div className="mb-2"><Toggle label="Enabled" checked={cfg.alpaca?.enabled} onChange={(v:boolean)=>setCfg({...cfg, alpaca:{...cfg.alpaca, enabled:v}})} /></div>
-              <div className="grid gap-3 md:grid-cols-3">
-                <TextField label="WebSocket path" value={cfg.alpaca?.wsPath} onChange={(v:string)=>setCfg({...cfg, alpaca:{...cfg.alpaca, wsPath:v}})} placeholder="/proxy/alpaca/stream" />
-                <TextField label="Bars/history path" value={cfg.alpaca?.barsPath} onChange={(v:string)=>setCfg({...cfg, alpaca:{...cfg.alpaca, barsPath:v}})} placeholder="/proxy/alpaca/bars" />
-                <TextField label="Feed" value={cfg.alpaca?.feed} onChange={(v:string)=>setCfg({...cfg, alpaca:{...cfg.alpaca, feed:v}})} placeholder="iex" />
-                <TextField label="API Key ID (sent to proxy)" value={cfg.alpaca?.keyId} onChange={(v:string)=>setCfg({...cfg, alpaca:{...cfg.alpaca, keyId:v}})} placeholder="APCA-API-KEY-ID" />
-                <TextField label="API Secret Key (sent to proxy)" value={cfg.alpaca?.secretKey} onChange={(v:string)=>setCfg({...cfg, alpaca:{...cfg.alpaca, secretKey:v}})} placeholder="APCA-API-SECRET-KEY" type="password" hint="Uploaded to local proxy on Save; proxy holds keys." />
-              </div>
-            </div>
-
-            <div className="rounded-card border border-line p-3">
-              <div className="mb-2 flex items-center gap-2 font-medium"><KeyRound className="size-4" />Finnhub (news REST polling)</div>
-              <div className="mb-2"><Toggle label="Enabled" checked={cfg.finnhub?.enabled} onChange={(v:boolean)=>setCfg({...cfg, finnhub:{...cfg.finnhub, enabled:v}})} /></div>
-              <div className="grid gap-3 md:grid-cols-3">
-                <TextField label="News path" value={cfg.finnhub?.newsPath} onChange={(v:string)=>setCfg({...cfg, finnhub:{...cfg.finnhub, newsPath:v}})} placeholder="/proxy/finnhub/news" />
-                <TextField label="API token (sent to proxy)" value={cfg.finnhub?.token} onChange={(v:string)=>setCfg({...cfg, finnhub:{...cfg.finnhub, token:v}})} placeholder="Finnhub token" type="password" />
-                <TextField label="Poll interval (ms)" value={String(cfg.finnhub?.pollMs ?? 60000)} onChange={(v:string)=>setCfg({...cfg, finnhub:{...cfg.finnhub, pollMs: Number(v)||60000}})} placeholder="60000" />
-              </div>
-            </div>
-
-            <div className="rounded-card border border-line p-3">
-              <div className="mb-2 flex items-center gap-2 font-medium"><KeyRound className="size-4" />SEC EDGAR / company info (via proxy)</div>
-              <div className="mb-2"><Toggle label="Enabled" checked={cfg.sec?.enabled} onChange={(v:boolean)=>setCfg({...cfg, sec:{...cfg.sec, enabled:v}})} /></div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <TextField label="SEC/company base path" value={cfg.sec?.basePath} onChange={(v:string)=>setCfg({...cfg, sec:{...cfg.sec, basePath:v}})} placeholder="/proxy/sec" />
-                <TextField label="User-Agent (for compliant EDGAR access)" value={cfg.sec?.userAgent} onChange={(v:string)=>setCfg({...cfg, sec:{...cfg.sec, userAgent:v}})} placeholder="HTF-Env contact@example.com" hint="Proxy should send a declared User-Agent to SEC." />
-              </div>
             </div>
 
             <div className="rounded-card border border-line p-3">
@@ -186,16 +169,13 @@ export function Connections() {
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button variant="primary" loading={saveCfg.isPending} onClick={() => saveCfg.mutate(undefined)}><Save className="mr-2 size-4" />Save & push config to proxy</Button>
-              <Button loading={start.isPending} onClick={() => start.mutate(undefined)}><Plug className="mr-2 size-4" />Start harvester</Button>
-              <Button onClick={() => stop.mutate(undefined)}>Stop harvester</Button>
-              <Button onClick={() => learn.mutate(undefined)}><RefreshCw className="mr-2 size-4" />Run backward learning now</Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button onClick={() => learn.mutate(undefined)}><RefreshCw className="mr-2 size-4" />Run backward learning</Button>
+              <Button variant="primary" loading={saveCfg.isPending} onClick={() => { saveCfg.mutate(undefined); setProxyOpen(false) }}><Save className="mr-2 size-4" />Save &amp; push config</Button>
             </div>
-            <p className="text-[12px] text-faint">Persistent data is managed centrally through KnowledgeBase (<code className="rounded bg-bg px-1 font-mono text-[11px]">knowledgebase.db</code>). Isolated and strictly verified against unauthenticated leakage.</p>
           </div>
         )}
-      </Card>
+      </Dialog>
 
       <Card className="mt-4 flex items-start gap-3 p-4">
         <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-info-soft text-info [&_svg]:size-4"><Info /></span>
@@ -264,6 +244,7 @@ export function Connections() {
 
       <ConnectionForm open={composing} onClose={() => setComposing(false)} />
       <ConnectionForm open={editing !== null} onClose={() => setEditing(null)} connection={editing} />
+      <CredentialModal open={inspecting !== null} onClose={() => setInspecting(null)} connectionId={inspecting?.id ?? null} connectionName={inspecting?.name ?? ''} />
       <BulkConnectionsDialog open={bulkOpen} onClose={() => setBulkOpen(false)} />
       <ConfirmDialog open={removing !== null} onClose={() => setRemoving(null)} onConfirm={() => remove.mutate(removing!.id)} loading={remove.isPending} title="Delete this connection?" description={(botsUsing.get(removing?.id ?? '') ?? 0) > 0 ? `${botsUsing.get(removing?.id ?? '')} bot(s) still reference it — they are detached (and grounded to paper if live).` : 'Nothing references it; it can be deleted safely.'} />
     </div>

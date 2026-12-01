@@ -15,10 +15,25 @@ class EventBus:
             self._subscribers[event_type] = []
         self._subscribers[event_type].append(handler)
 
+    def _sanitize_data(self, data: Any) -> Any:
+        if isinstance(data, dict):
+            clean = {}
+            for k, v in data.items():
+                k_lower = str(k).lower()
+                if any(sec in k_lower for sec in ("api_key", "apikey", "private_key", "secret", "password", "token", "credential")):
+                    clean[k] = "••••••••"
+                else:
+                    clean[k] = self._sanitize_data(v)
+            return clean
+        elif isinstance(data, list):
+            return [self._sanitize_data(item) for item in data]
+        return data
+
     async def publish(self, event_type: str, data: Dict[str, Any]):
+        safe_data = self._sanitize_data(data)
         event = {
             "type": event_type,
-            "data": data,
+            "data": safe_data,
             "timestamp": datetime.now().isoformat()
         }
         self._history.append(event)
@@ -36,4 +51,4 @@ class EventBus:
                 print(f"[EventBus] Error in handler for {event_type}: {e}")
 
     def get_recent_events(self, limit: int = 50) -> List[Dict[str, Any]]:
-        return self._history[-limit:]
+        return [] if limit <= 0 else self._history[-limit:]

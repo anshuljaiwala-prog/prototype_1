@@ -492,6 +492,9 @@ export interface Portfolio {
   summary: {
     startingCapital: number
     currentEquity: number
+    walletCapital?: number
+    heldCapital?: number
+    liquidityPct?: number
     /** Launch funding across the fleet: Σ (capital − net Deposits). */
     launchCapital: number
     netPnl: number

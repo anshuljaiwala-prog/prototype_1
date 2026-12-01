@@ -93,8 +93,8 @@ export default defineConfig({
   },
   // Performance hints
   server: {
-    // Bind to all interfaces so the browser runtime's server-ready event fires.
-    host: true,
+    // Loopback only: the UI proxies a trading API that has no separate auth for LAN peers.
+    host: '127.0.0.1',
     port: 5173,
     // Keep HMR on, but disable full-screen error overlay
     hmr: {

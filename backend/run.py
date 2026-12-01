@@ -27,8 +27,11 @@ async def run_cli_demo(ticker: str):
     print(f"\n[2] KNOWLEDGEBASE: Querying Librarian for pinned toasts & affiliations...")
     comp = env.knowledgebase_librarian.get_company(ticker)
     pins = env.knowledgebase_librarian.get_company_pins(ticker)
-    print(f"    -> Company: {comp.get('name')} | Sector: {comp.get('sector')}")
-    print(f"    -> Authenticity Score: {comp.get('authenticity_score')}")
+    if comp:
+        print(f"    -> Company: {comp.get('name')} | Sector: {comp.get('sector')}")
+        print(f"    -> Authenticity Score: {comp.get('authenticity_score')}")
+    else:
+        print(f"    -> Company: {ticker} (not yet ingested)")
     print(f"    -> Pinned News Toasts: {len(pins)}")
     for p in pins[:2]:
         print(f"       * [{p['source']}] {p['title']} (Sent: {p['sentiment_score']:.2f}, Auth: {p['authenticity_score']:.2f})")
@@ -42,8 +45,8 @@ async def run_cli_demo(ticker: str):
     print(f"    -> Reason: {cycle['hypothesis']['reasoning']}")
     
     if cycle['trade']:
-        print(f"\n[4] BANKER: Executed Action: {cycle['trade']['action']} {cycle['trade']['shares']} sh @ ${cycle['trade']['entry_price']}")
-        print(f"    -> Allocated: ${cycle['trade']['allocated_capital']} | Strategy: {cycle['trade']['strategy']}")
+        print(f"\n[4] BANKER: Executed Action: {cycle['trade']['side']} {cycle['trade']['shares']} sh @ ${cycle['trade']['entry_price']}")
+        print(f"    -> Allocated: ${cycle['trade']['allocated_capital']} | Strategy: {cycle['trade']['strategy_used']}")
     else:
         print(f"\n[4] BANKER: Passed trade based on risk & confidence constraints.")
 
@@ -72,7 +75,7 @@ def main():
 
     if args.server:
         print(f"\n[Web] Launching Stock Bot Environment on http://localhost:{args.port}...")
-        uvicorn.run("web.server:app", host="0.0.0.0", port=args.port, reload=False)
+        uvicorn.run("web.server:app", host="127.0.0.1", port=args.port, reload=False)
 
 if __name__ == "__main__":
     main()

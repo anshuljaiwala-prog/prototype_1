@@ -101,17 +101,20 @@ function TabButton({
 
 /** Fleet-wide audit: KPI surge, equity curve, trade quality, per-bot table, positions, ledger. */
 function FleetAudit({ data, live }: { data: Portfolio; live: boolean }) {
+  const wallet = data.summary.walletCapital ?? data.summary.cash ?? 0
+  const liquidity = data.summary.liquidityPct ?? (data.summary.currentEquity > 0 ? (wallet / data.summary.currentEquity) * 100 : 100)
+
   const kpis = [
-    { label: 'Starting capital', value: money(data.summary.startingCapital), hint: `${data.summary.bots} live bots seeded` },
-    { label: 'Current equity', value: money(data.summary.currentEquity), hint: 'cash + open marks' },
+    { label: 'Wallet Capital', value: money(wallet), hint: `${liquidity.toFixed(1)}% unencumbered liquidity` },
+    { label: 'Current equity', value: money(data.summary.currentEquity), hint: 'wallet cash + held marks' },
     {
       label: 'Net P&L',
       value: `${data.summary.netPnl >= 0 ? '+' : ''}${money(data.summary.netPnl)}`,
-      hint: `${pct(data.summary.netPnlPct)} on capital, fees paid`,
+      hint: `${pct(data.summary.netPnlPct)} (realized + unrealized)`,
       tone: mark(data.summary.netPnl),
     },
     { label: 'Realized P&L', value: pnlText(data.summary.realizedPnl), hint: `${data.summary.roundTrips} closed round trips`, tone: mark(data.summary.realizedPnl) },
-    { label: 'Unrealized P&L', value: pnlText(data.summary.unrealizedPnl), hint: `${data.summary.openPositions} open positions`, tone: mark(data.summary.unrealizedPnl) },
+    { label: 'Unrealized P&L', value: pnlText(data.summary.unrealizedPnl), hint: `${data.summary.openPositions} open marked positions`, tone: mark(data.summary.unrealizedPnl) },
     { label: 'Fees paid', value: moneyExact(data.summary.fees), hint: `${data.summary.fills} fills`, tone: 'text-muted' },
   ]
 
@@ -952,18 +955,19 @@ function SettingsPanel({ audit }: { audit: PortfolioBotAudit }) {
 function AllocationCard({ data }: { data: Portfolio }) {
   const bySymbol = new Map<string, { invested: number; held: number; positions: number }>()
   for (const position of data.positions) {
-    const entry = bySymbol.get(position.symbol) ?? { invested: 0, held: 0, positions: 0 }
+    const sym = position.symbol || 'UNKNOWN'
+    const entry = bySymbol.get(sym) ?? { invested: 0, held: 0, positions: 0 }
     entry.invested += position.costBasis
     // Equity actually held right now: the position at its current mark.
     entry.held += position.qty * position.markPrice
     entry.positions += 1
-    bySymbol.set(position.symbol, entry)
+    bySymbol.set(sym, entry)
   }
   const symbols = [...bySymbol.entries()].sort((a, b) => b[1].invested - a[1].invested)
 
   // Stock symbols on the venue carry no USD suffix; BTC/ETH/SOL are quoted as
   // `X-USD`, so that suffix splits the venue into asset classes.
-  const isCrypto = (symbol: string) => symbol.endsWith('-USD')
+  const isCrypto = (symbol?: string) => Boolean(symbol && symbol.endsWith('-USD'))
   const stocksInvested = symbols.filter(([symbol]) => !isCrypto(symbol)).reduce((sum, [, e]) => sum + e.invested, 0)
   const cryptoInvested = symbols.filter(([symbol]) => isCrypto(symbol)).reduce((sum, [, e]) => sum + e.invested, 0)
   const invested = stocksInvested + cryptoInvested
@@ -1153,9 +1157,9 @@ function PositionsCard({ positions, title, countLabel }: { positions: PortfolioP
               <tr key={`${position.botId}-${position.symbol}-${i}`} className="h-10">
                 <td className="truncate px-5 font-medium">{position.symbol}</td>
                 <td className="truncate px-2 text-muted">{position.botName}</td>
-                <td className="px-2 text-right tabular-nums text-muted">{position.qty.toFixed(4)}</td>
-                <td className="px-2 text-right tabular-nums text-muted">{position.avgPrice.toFixed(2)}</td>
-                <td className="px-2 text-right tabular-nums text-muted">{position.markPrice.toFixed(2)}</td>
+                <td className="px-2 text-right tabular-nums text-muted">{(position.qty ?? 0).toFixed(4)}</td>
+                <td className="px-2 text-right tabular-nums text-muted">{(position.avgPrice ?? 0).toFixed(2)}</td>
+                <td className="px-2 text-right tabular-nums text-muted">{(position.markPrice ?? 0).toFixed(2)}</td>
                 <td className={cx('px-5 text-right tabular-nums', mark(position.unrealizedPnl))}>{moneyExactPlain(position.unrealizedPnl)}</td>
               </tr>
             ))}
@@ -1205,10 +1209,10 @@ function LedgerCard({ transactions, countLabel }: { transactions: PortfolioTrans
                 <td className="px-2 text-right">
                   <Badge tone={tx.side === 'buy' ? 'info' : 'warning'}>{tx.side}</Badge>
                 </td>
-                <td className="px-2 text-right tabular-nums text-muted">{tx.price.toFixed(2)}</td>
-                <td className="px-2 text-right tabular-nums text-faint">{tx.fee.toFixed(2)}</td>
-                <td className={cx('px-5 text-right tabular-nums', tx.pnl === null ? 'text-faint' : mark(tx.pnl))}>
-                  {tx.pnl === null ? 'opens position' : `${tx.pnl >= 0 ? '+' : ''}${tx.pnl.toFixed(2)}`}
+                <td className="px-2 text-right tabular-nums text-muted">{(tx.price ?? 0).toFixed(2)}</td>
+                <td className="px-2 text-right tabular-nums text-faint">{(tx.fee ?? 0).toFixed(2)}</td>
+                <td className={cx('px-5 text-right tabular-nums', tx.pnl == null ? 'text-faint' : mark(tx.pnl))}>
+                  {tx.pnl == null ? 'opens position' : `${tx.pnl >= 0 ? '+' : ''}${tx.pnl.toFixed(2)}`}
                 </td>
               </tr>
             ))}

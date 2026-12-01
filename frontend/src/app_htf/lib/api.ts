@@ -10,12 +10,38 @@ export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) { super(message) }
 }
 
+/** Auth headers for the direct `fetch` calls that bypass `api()`.
+ * When the backend runs with HTF_API_TOKEN, set VITE_HTF_API_TOKEN to the
+ * same value or those calls are rejected with 401. */
+export function apiAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = import.meta.env.VITE_HTF_API_TOKEN
+  return token ? { ...extra, 'X-API-Token': token } : extra
+}
+
 export async function api<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const url = path.startsWith('/') ? path : `/api/${path}`
+  const method = (init?.method || 'GET').toUpperCase()
+  const isReadProjection = method === 'GET' || method === 'HEAD'
+  const isUploadOrController =
+    url.startsWith('/api/upload/') ||
+    /^\/api\/bots\/[^/]+\/control$/.test(url) ||
+    url.startsWith('/api/harvester/') ||
+    url === '/api/shell/switch'
+
+  if (!isReadProjection && !isUploadOrController) {
+    throw new ApiError(
+      403,
+      `Read-only projection: ${method} ${url} is blocked (only upload and controller actions can mutate)`,
+      'READ_ONLY_PROJECTION'
+    )
+  }
   const headers = new Headers(init?.headers || {})
   
   if (init?.json !== undefined) {
     headers.set('Content-Type', 'application/json')
+  }
+  for (const [key, value] of Object.entries(apiAuthHeaders())) {
+    if (!headers.has(key)) headers.set(key, value)
   }
 
   const res = await fetch(url, {
@@ -36,15 +62,28 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
   return (await res.text()) as unknown as T
 }
 
-const defaultMe: Me = {
-  user: { sub: 'operator', email: 'operator@htf.local', name: 'Environment Operator' },
-  workspace: { id: 'ws-htf-environment', name: 'Multi-Agent Environment' },
-  capabilities: { auth: 'development', database: true, files: true } as any,
-} as Me
+/** Pulls read-only projections directly from the KnowledgeBase database endpoints. */
+export async function fetchKnowledgeBaseProjection<T = unknown>(
+  resource: 'bars' | 'tools' | 'state',
+  params?: Record<string, string | number>,
+): Promise<T> {
+  const qs = params ? '?' + new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString() : ''
+  return api<T>(`/api/knowledgebase/${resource}${qs}`)
+}
+
+/** Uploads a file (connector, tool, strategy, subagent, or plugin) to the backend. */
+export async function uploadToBackend(
+  kind: 'api_connector' | 'tool' | 'strategy' | 'subagent' | 'plugin',
+  file: File,
+): Promise<unknown> {
+  const form = new FormData()
+  form.append('file', file)
+  return api(`/api/upload/${kind}`, { method: 'POST', body: form })
+}
 
 export const useMe = () => useQuery({
   queryKey: ['me'],
-  queryFn: async () => defaultMe,
+  queryFn: async () => api<Me>('/api/me'),
   retry: false,
   staleTime: 60_000
 })
@@ -127,6 +166,7 @@ export const uploadToolFile = async (file: File) => {
   formData.append('file', file)
   const res = await fetch('/api/upload/tool', {
     method: 'POST',
+    headers: apiAuthHeaders(),
     body: formData,
   })
   if (!res.ok) throw new Error('Failed to upload tool file')
@@ -138,6 +178,7 @@ export const uploadStrategyFile = async (file: File) => {
   formData.append('file', file)
   const res = await fetch('/api/upload/strategy', {
     method: 'POST',
+    headers: apiAuthHeaders(),
     body: formData,
   })
   if (!res.ok) throw new Error('Failed to upload strategy file')
@@ -149,6 +190,7 @@ export const uploadSubagentFile = async (file: File) => {
   formData.append('file', file)
   const res = await fetch('/api/upload/subagent', {
     method: 'POST',
+    headers: apiAuthHeaders(),
     body: formData,
   })
   if (!res.ok) throw new Error('Failed to upload subagent blueprint')
@@ -277,9 +319,9 @@ export const createConnection = async (input: any) => {
 }
 
 export const updateConnection = async (id: string, input: any) => {
-  return api<any>('/api/connections', {
-    method: 'POST',
-    json: { ...input, id },
+  return api<any>(`/api/connections/${id}`, {
+    method: 'PATCH',
+    json: input,
   })
 }
 
@@ -454,7 +496,7 @@ export const createBot = async (input: any) => {
   const formData = new FormData()
   formData.append('name', input.name || 'Dynamic Agent')
   formData.append('agent_type', input.agent_type || 'MOMENTUM_SCALPER')
-  const res = await fetch('/api/bots/spawn', { method: 'POST', body: formData })
+  const res = await fetch('/api/bots/spawn', { method: 'POST', headers: apiAuthHeaders(), body: formData })
   return res.json()
 }
 
@@ -463,7 +505,7 @@ export const launchBot = async (input: any) => createBot(input)
 export const uploadApiConnector = async (file: File) => {
   const formData = new FormData()
   formData.append('file', file)
-  const res = await fetch('/api/upload/api_connector', { method: 'POST', body: formData })
+  const res = await fetch('/api/upload/api_connector', { method: 'POST', headers: apiAuthHeaders(), body: formData })
   return res.json()
 }
 
@@ -477,7 +519,7 @@ export const uploadTool = async (file: File) => {
 export const uploadPlugin = async (file: File) => {
   const formData = new FormData()
   formData.append('file', file)
-  const res = await fetch('/api/upload/plugin', { method: 'POST', body: formData })
+  const res = await fetch('/api/upload/plugin', { method: 'POST', headers: apiAuthHeaders(), body: formData })
   return res.json()
 }
 

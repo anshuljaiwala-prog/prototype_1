@@ -10,7 +10,7 @@ import time
 from typing import Dict, Any, List, Optional
 
 class ConnectionDatabase:
-    def __init__(self, db_path: str = "data/connections.db"):
+    def __init__(self, db_path: str = "knowledgebase/storage/connections.db"):
         self.db_path = db_path
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self._init_db()
@@ -114,3 +114,54 @@ class ConnectionDatabase:
                 "status": d.get("status", "connected")
             }
         return None
+
+    def get_connection_by_provider(self, provider_keyword: str) -> Optional[Dict[str, Any]]:
+        """Matches connection by either its user-assigned name or its exchange type keyword."""
+        conn = self.get_connection()
+        c = conn.cursor()
+        c.execute("""
+            SELECT * FROM connections 
+            WHERE name LIKE ? OR exchange LIKE ? 
+            ORDER BY updated_at DESC LIMIT 1
+        """, (f"%{provider_keyword}%", f"%{provider_keyword}%"))
+        row = c.fetchone()
+        conn.close()
+        if row:
+            d = dict(row)
+            return {
+                "id": d["id"],
+                "name": d["name"],
+                "exchange": d["exchange"],
+                "api_key": d.get("api_key_encrypted", ""),
+                "api_secret": d.get("api_secret_encrypted", ""),
+                "status": d.get("status", "connected")
+            }
+        return None
+
+    def get_connection_credentials(self, conn_id: str) -> Optional[Dict[str, Any]]:
+        conn = self.get_connection()
+        c = conn.cursor()
+        c.execute("SELECT * FROM connections WHERE id = ? LIMIT 1", (conn_id,))
+        row = c.fetchone()
+        conn.close()
+        if row:
+            d = dict(row)
+            return {
+                "id": d["id"],
+                "name": d["name"],
+                "exchange": d["exchange"],
+                "category": d.get("category", "stock_data"),
+                "mode": d.get("mode", "paper"),
+                "environment": d.get("environment", "production"),
+                "keyMasked": d.get("key_masked", "configured"),
+                "apiKey": d.get("api_key_encrypted", ""),
+                "apiSecret": d.get("api_secret_encrypted", ""),
+                "status": d.get("status", "connected"),
+                "createdAt": d.get("created_at")
+            }
+        return None
+
+    def has_active_credentials(self, provider: str) -> bool:
+        """Returns True only if an active, non-empty API key is stored in connections.db."""
+        conn = self.get_connection_by_provider(provider)
+        return bool(conn and conn.get("api_key") and conn.get("status", "active") == "active")

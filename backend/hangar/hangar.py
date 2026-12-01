@@ -11,15 +11,13 @@ from datetime import datetime
 
 from hangar.toolbox.toolbox import Toolbox
 from hangar.inference_engine import InferenceEngine, Rule
-from hangar.agents.core_agents import (
-    BaseAgent,
-    QuantAgent,
-    TrackerAgent,
-    HypothesistAgent,
-    BankerAgent,
-    CriticAgent,
-    DynamicAgentFactory
-)
+from hangar.agents.bot import BaseAgent
+from hangar.agents.quant import QuantAgent
+from hangar.agents.tracker import TrackerAgent
+from hangar.agents.hypothesist import HypothesistAgent
+from hangar.agents.banker import BankerAgent
+from hangar.agents.critic import CriticAgent
+from hangar.agents.factory import DynamicAgentFactory
 
 class BotHangar:
     def __init__(self, environment):
