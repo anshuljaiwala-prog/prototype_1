@@ -39,13 +39,17 @@ class HypothesistAgent(BaseAgent):
             "tracker.sentiment": tracker_data.get("average_sentiment", 0.0),
             "tracker.authenticity": tracker_data.get("average_authenticity", 0.5),
             "tracker.institutional_shift": tracker_data.get("institutional_shift", 0.5),
+            "tracker.debt": tracker_data.get("debt", 0.0),
+            "tracker.revenue": tracker_data.get("revenue", 0.0),
         }
 
-        # Fire Forward Chaining Production Rules
+        # Fire Forward Chaining Production Rules (+ hybrid ML if active)
         derived = engine.forward_chain(initial_facts)
 
         action = derived.get("hypothesis_action", "HOLD")
         confidence = derived.get("hypothesis_confidence", 0.50)
+        if derived.get("ml_active"):
+            confidence = round(0.5 * confidence + 0.5 * float(derived.get("ml_confidence", confidence)), 4)
         expected_move_pct = min(25.0, max(0.5, round(derived.get("expected_move_pct", initial_facts["quant.volatility"] * 150), 2)))
         direction = derived.get("hypothesis_direction", "NEUTRAL")
         fired_rules = derived.get("_fired_rules", [])
@@ -64,6 +68,8 @@ class HypothesistAgent(BaseAgent):
             "quant_verdict": quant_data.get("quant_verdict"),
             "tracker_sentiment": tracker_data.get("average_sentiment"),
             "volatility": initial_facts["quant.volatility"],
+            "features": initial_facts,
+            "ml_active": derived.get("ml_active", False),
             "fired_rules": fired_rules,
             "timestamp": datetime.now().isoformat(),
             "reasoning": f"Forward Chaining fired {len(fired_rules)} rule(s) ({', '.join(fired_rules) or 'DEFAULT'}). Resulting Action={action}, Conf={calibrated_conf*100:.1f}%, Expected Move={expected_move_pct}%"

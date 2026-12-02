@@ -40,6 +40,23 @@ class BotHangar:
         self.custom_agents: Dict[str, BaseAgent] = {}
 
         self._init_default_rules()
+        self._bootstrap_ml()
+
+    def _bootstrap_ml(self) -> None:
+        librarian = getattr(self.environment, "knowledgebase_librarian", None)
+        if not librarian:
+            return
+        if hasattr(librarian, "get_ml_samples"):
+            samples = librarian.get_ml_samples()
+            if self.inference_engine.train_from_samples(samples):
+                return
+        if hasattr(librarian, "get_all_companies") and hasattr(librarian, "get_historic_bars"):
+            bars_by_ticker = {
+                c["ticker"]: librarian.get_historic_bars(c["ticker"], limit=200)
+                for c in librarian.get_all_companies()
+                if c.get("ticker")
+            }
+            self.inference_engine.bootstrap_from_historic_bars(bars_by_ticker)
 
     def _init_default_rules(self):
         """

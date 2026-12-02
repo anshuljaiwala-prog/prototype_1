@@ -7,6 +7,23 @@ Inference Engine for the Bot Hangar:
   Was TRACKER news outdated/contradictory?, Did BANKER violate risk limit?) to log critiques and adapt agent confidence weights.
 """
 from typing import Dict, Any, List, Callable, Optional
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+FEATURE_KEYS = (
+    "quant.volatility",
+    "quant.downward_pressure",
+    "quant.upward_pressure",
+    "quant.is_anomaly",
+    "tracker.sentiment",
+    "tracker.authenticity",
+    "tracker.institutional_shift",
+    "tracker.debt",
+    "tracker.revenue",
+)
+MIN_TRAIN_SAMPLES = 30
 
 class Rule:
     def __init__(self, name: str, antecedent: Callable[[Dict[str, Any]], bool], consequent: Callable[[Dict[str, Any]], Dict[str, Any]], weight: float = 1.0, tags: List[str] = None):
@@ -20,6 +37,8 @@ class InferenceEngine:
     def __init__(self):
         self.rules: List[Rule] = []
         self.trace_log: List[Dict[str, Any]] = []
+        self.ml_model = None
+        self.ml_val_accuracy: float = 0.0
 
     def register_rule(self, rule: Rule):
         self.rules.append(rule)
@@ -66,7 +85,88 @@ class InferenceEngine:
                 break
 
         derived_facts["_fired_rules"] = list(fired_rules)
+        self._apply_ml_prediction(derived_facts)
         return derived_facts
+
+    @staticmethod
+    def _vectorize(facts: Dict[str, Any]) -> List[float]:
+        return [float(facts.get(k, 0.0) or 0.0) for k in FEATURE_KEYS]
+
+    def train_from_samples(self, samples: List[Dict[str, Any]]) -> bool:
+        """Train/retrain an interpretable LogisticRegression model once MIN_TRAIN_SAMPLES are available."""
+        if len(samples) < MIN_TRAIN_SAMPLES:
+            return False
+        X = np.array([self._vectorize(s["features"]) for s in samples], dtype=float)
+        y = np.array([int(s["outcome"]) for s in samples], dtype=int)
+        if len(set(y.tolist())) < 2:
+            return False
+
+        split = max(1, int(len(samples) * 0.8))
+        X_train, y_train = X[:split], y[:split]
+        X_val, y_val = X[split:], y[split:]
+        if len(set(y_train.tolist())) < 2:
+            return False
+
+        candidate = make_pipeline(StandardScaler(), LogisticRegression(max_iter=500))
+        candidate.fit(X_train, y_train)
+        val_acc = float(candidate.score(X_val, y_val)) if len(X_val) > 0 else float(candidate.score(X_train, y_train))
+
+        if self.ml_model is None or val_acc >= self.ml_val_accuracy:
+            self.ml_model = candidate
+            self.ml_val_accuracy = round(val_acc, 4)
+            return True
+        return False
+
+    def bootstrap_from_historic_bars(self, bars_by_ticker: Dict[str, List[Dict[str, Any]]]) -> bool:
+        """Build labeled training samples from stored historic OHLCV bars and train if >= MIN_TRAIN_SAMPLES."""
+        samples: List[Dict[str, Any]] = []
+        for bars in bars_by_ticker.values():
+            if len(bars) < 2:
+                continue
+            closes = [float(b.get("close", 0.0) or 0.0) for b in bars]
+            for i in range(1, len(bars) - 1):
+                prev_c, cur_c, next_c = closes[i - 1], closes[i], closes[i + 1]
+                if prev_c <= 0 or cur_c <= 0:
+                    continue
+                ret = (cur_c - prev_c) / prev_c
+                open_p = float(bars[i].get("open", prev_c) or prev_c)
+                samples.append({
+                    "features": {
+                        "quant.volatility": abs(ret),
+                        "quant.downward_pressure": 1.0 if cur_c < open_p else 0.0,
+                        "quant.upward_pressure": 1.0 if cur_c > open_p else 0.0,
+                        "quant.is_anomaly": 1.0 if abs(ret) > 0.03 else 0.0,
+                        "tracker.sentiment": 0.0,
+                        "tracker.authenticity": 0.5,
+                        "tracker.institutional_shift": 0.5,
+                        "tracker.debt": 0.0,
+                        "tracker.revenue": 0.0,
+                    },
+                    "outcome": 1 if next_c > cur_c else 0,
+                })
+        return self.train_from_samples(samples)
+
+    def _apply_ml_prediction(self, derived_facts: Dict[str, Any]) -> None:
+        if self.ml_model is None:
+            derived_facts["ml_active"] = False
+            return
+        vec = np.array([self._vectorize(derived_facts)], dtype=float)
+        prob_win = float(self.ml_model.predict_proba(vec)[0][1])
+        coefs = self.ml_model.named_steps["logisticregression"].coef_[0]
+        top_features = {
+            k: round(float(c), 4)
+            for k, c in sorted(zip(FEATURE_KEYS, coefs), key=lambda x: abs(x[1]), reverse=True)[:3]
+        }
+        derived_facts["ml_active"] = True
+        derived_facts["ml_confidence"] = round(prob_win, 4)
+        derived_facts["ml_direction"] = "UP" if prob_win >= 0.5 else "DOWN"
+        derived_facts["ml_feature_contributions"] = top_features
+        self.trace_log.append({
+            "type": "ML_PREDICTION",
+            "ml_confidence": derived_facts["ml_confidence"],
+            "ml_direction": derived_facts["ml_direction"],
+            "top_features": top_features,
+        })
 
     def backward_chain(self, goal_condition: str, post_mortem_facts: Dict[str, Any]) -> List[Dict[str, Any]]:
         """

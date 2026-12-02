@@ -48,6 +48,15 @@ class CriticAgent(BaseAgent):
         ticker = closed_trade.get("ticker", "UNKNOWN")
         fired_rules = hypothesis.get("fired_rules", [])
 
+        librarian = getattr(getattr(self.hangar, "environment", None), "knowledgebase_librarian", None)
+        features = hypothesis.get("features") or {
+            "quant.volatility": hypothesis.get("volatility", 0.02),
+            "tracker.sentiment": hypothesis.get("tracker_sentiment", 0.0),
+        }
+        if librarian and hasattr(librarian, "record_ml_sample"):
+            librarian.record_ml_sample(ticker, features, 1 if pnl >= 0 else 0)
+            self.hangar.inference_engine.train_from_samples(librarian.get_ml_samples())
+
         if pnl >= 0:
             # Positive Reinforcement
             for agent_name in ["QUANT", "TRACKER", "HYPOTHESIST", "BANKER"]:

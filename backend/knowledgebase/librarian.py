@@ -320,6 +320,39 @@ class Librarian:
     def store_osint_filing(self, ticker: str, filing: Dict[str, Any]) -> None:
         return self._osint.store_osint_filing(ticker, filing)
 
+    def record_ml_sample(self, ticker: str, features: Dict[str, Any], outcome: int) -> None:
+        """Persist a labeled closed-trade feature vector for InferenceEngine ML training."""
+        conn = self.kb.get_connection()
+        c = conn.cursor()
+        c.execute(
+            "INSERT INTO ml_training_samples (ticker, features_json, outcome, created_at) VALUES (?, ?, ?, ?)",
+            (ticker, json.dumps(features), int(outcome), datetime.now().isoformat()),
+        )
+        conn.commit()
+        conn.close()
+
+    def get_ml_samples(self, limit: int = 200) -> List[Dict[str, Any]]:
+        """Fetch the latest bounded window of labeled ML training samples."""
+        conn = self.kb.get_connection()
+        c = conn.cursor()
+        c.execute(
+            "SELECT ticker, features_json, outcome FROM ml_training_samples ORDER BY id DESC LIMIT ?",
+            (int(limit),),
+        )
+        rows = c.fetchall()
+        conn.close()
+        samples = []
+        for r in reversed(rows):
+            try:
+                samples.append({
+                    "ticker": r["ticker"],
+                    "features": json.loads(r["features_json"]),
+                    "outcome": int(r["outcome"]),
+                })
+            except Exception:
+                continue
+        return samples
+
     def get_company_osint(self, ticker: str) -> Dict[str, Any]:
         return self._osint.get_company_osint(ticker)
 

@@ -95,6 +95,20 @@ async def get_dashboard():
 async def get_environment_state():
     """Live environment snapshot for Environment.tsx"""
     summary = env.get_dashboard_summary()
+    markets = []
+    for c in summary["companies"]:
+        bars = env.knowledgebase_librarian.get_historic_bars(c["ticker"], limit=2)
+        latest_price = float(bars[-1]["close"]) if bars else 0.0
+        prev_price = float(bars[-2]["close"]) if len(bars) > 1 and bars[-2].get("close") else latest_price
+        change_pct = round(((latest_price - prev_price) / prev_price) * 100, 2) if prev_price else 0.0
+        markets.append({
+            "symbol": c["ticker"],
+            "price": round(latest_price, 2),
+            "changePct": change_pct,
+            "bars": len(bars),
+            "anomaly": "NORMAL",
+        })
+
     return {
         "status": "ok",
         "is_active": env.is_active,
@@ -104,10 +118,7 @@ async def get_environment_state():
             "interval_seconds": 15,
             "connectors": list(env.harvester.connectors.keys()),
         },
-        "markets": [
-            {"symbol": c["ticker"], "price": 125.50, "changePct": 1.25, "bars": 50, "anomaly": "NORMAL"}
-            for c in summary["companies"]
-        ],
+        "markets": markets,
         "pins": summary["recent_pins"],
         "read": {
             "pins": summary["recent_pins"],

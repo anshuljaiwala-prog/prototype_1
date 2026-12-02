@@ -97,6 +97,17 @@ class KnowledgeBase:
             if col not in existing_cols:
                 c.execute(f"ALTER TABLE companies ADD COLUMN {col} {col_def}")
 
+        # ML training samples table (closed-trade feature snapshots for InferenceEngine)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS ml_training_samples (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ticker TEXT NOT NULL,
+                features_json TEXT NOT NULL,
+                outcome INTEGER NOT NULL,
+                created_at TIMESTAMP
+            )
+        """)
+
         # News pins (stored in news_pins.db)
         news_conn = self.get_news_connection()
         news_conn.execute("PRAGMA journal_mode = WAL")
