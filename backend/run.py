@@ -19,7 +19,7 @@ async def run_cli_demo(ticker: str):
     print("=" * 65)
     print(" STOCK BOT ENVIRONMENT // MULTI-AGENT INFERENCE SYSTEM")
     print("=" * 65)
-    env = Environment(db_path="data/knowledgebase.db")
+    env = Environment(db_path="knowledgebase/storage/companies.db")
 
     print(f"\n[1] HARVESTER: Ingesting company intelligence and news pins for {ticker}...")
     await env.harvester.harvest_ticker(ticker)

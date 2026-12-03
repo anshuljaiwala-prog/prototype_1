@@ -3,7 +3,8 @@ Shared dependencies, configuration, and security guards for the modular FastAPI 
 """
 import os
 import secrets
-from typing import Optional
+import time
+from typing import Any, Dict, List, Optional
 from fastapi import HTTPException, Request
 
 from environment.environment import Environment
@@ -50,3 +51,68 @@ def assert_code_upload_allowed(filename: str) -> None:
             status_code=403,
             detail="Python uploads are disabled. Set HTF_ALLOW_CODE_UPLOAD=1 to allow in-process code loading."
         )
+
+
+def current_mark(position: Dict[str, Any]) -> float:
+    """Latest stored price for a position's ticker, falling back to its entry."""
+    entry_price = float(position.get("entry_price", 0.0))
+    history = env.knowledgebase_librarian.get_market_history(position.get("ticker", ""), limit=1)
+    return float(history[0]["price"]) if history else entry_price
+
+
+def position_pnl(position: Dict[str, Any]) -> float:
+    """Unrealized P&L of an open position at its current mark."""
+    entry_price = float(position.get("entry_price", 0.0))
+    shares = float(position.get("shares", 0.0))
+    mark = current_mark(position)
+    if position.get("side") == "BUY":
+        return (mark - entry_price) * shares
+    return (entry_price - mark) * shares
+
+
+def build_bots_list() -> List[Dict[str, Any]]:
+    """Build the unified bot summary list for both /api/bots and /api/portfolio."""
+    banker = env.bot_hangar.banker
+    held_capital = round(sum(float(p.get("allocated_capital", 0.0)) for p in banker.open_positions.values()), 2)
+    unrealized_pnl = round(sum(position_pnl(p) for p in banker.open_positions.values()), 2)
+    equity = round(banker.capital + held_capital + unrealized_pnl, 2)
+    bots_list = [
+        {
+            "id": "bot-hangar-core",
+            "name": "Hangar Collective Bot",
+            "strategyKey": "momentum_breakout",
+            "strategyName": "Multi-Agent Chaining",
+            "symbols": ["AAPL", "NVDA", "TSLA", "MSFT"],
+            "timeframe": "15m",
+            "capital": banker.initial_capital,
+            "cash": banker.capital,
+            "equity": equity,
+            "riskPct": int(banker.user_risk_tolerance * 100),
+            "mode": "paper",
+            "stage": "live",
+            "status": "running" if env.is_active else "paused",
+            "openPositions": len(banker.open_positions),
+            "closedTrades": len(banker.trade_history),
+            "updatedAt": int(time.time() * 1000),
+        }
+    ]
+    for name, agent in env.bot_hangar.custom_agents.items():
+        bots_list.append({
+            "id": f"bot-{name}",
+            "name": name,
+            "strategyKey": getattr(agent, "custom_config", {}).get("strategy", "dynamic_regime"),
+            "strategyName": getattr(agent, "agent_type", "DYNAMIC_SUBAGENT"),
+            "symbols": ["NVDA", "TSLA"],
+            "timeframe": "5m",
+            "capital": 10000.0,
+            "cash": 10000.0,
+            "equity": 10000.0,
+            "riskPct": int(getattr(agent, "custom_config", {}).get("risk_multiplier", 1.0) * 10),
+            "mode": "paper",
+            "stage": "live",
+            "status": "running" if env.is_active else "paused",
+            "openPositions": 0,
+            "closedTrades": 0,
+            "updatedAt": int(time.time() * 1000),
+        })
+    return bots_list

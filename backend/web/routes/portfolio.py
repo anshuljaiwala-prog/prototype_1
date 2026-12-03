@@ -4,7 +4,7 @@ from datetime import datetime
 from fastapi import APIRouter
 
 import web.deps as deps
-from web.routes.bots import _current_mark, _position_pnl, get_bots
+from web.deps import build_bots_list, current_mark as _current_mark, position_pnl as _position_pnl
 
 router = APIRouter(prefix="/api", tags=["portfolio"])
 
@@ -55,7 +55,7 @@ async def get_portfolio():
     round_trips = len(all_closed)
     win_rate = round((wins / round_trips) * 100, 1) if round_trips > 0 else None
 
-    bots = (await get_bots())["items"]
+    bots = build_bots_list()
     portfolio_bots = []
     for b in bots:
         b_id = b["id"]
